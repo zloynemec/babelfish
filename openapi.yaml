@@ -35,7 +35,7 @@ paths:
                 value:
                   text: 'Moon phases'
                   annotator: iishko
-                  annotator_params: {model: qwen3.8-flash}
+                  annotator_params: {model: glm-5.3-flash}
       responses:
         '200':
           description: Title generated
@@ -178,7 +178,8 @@ paths:
       description: >-
         Translate text from the source language to the target language.
         Argos and Marian process text locally. Sending `translator: iishko` sends the text
-        to Iishko using the service's configured model. Iishko accepts no translator parameters.
+        to Iishko. The service tries configured models in order when one is unavailable.
+        Iishko accepts no translator parameters.
       operationId: translateText
       requestBody:
         required: true
@@ -321,7 +322,9 @@ components:
           type: object
           additionalProperties: true
           default: {}
-          description: Optional model overrides the configured model; validated by selected provider.
+          description: >-
+            Set `model` to use only that model. If omitted, Iishko tries the next configured
+            model when the current one is unavailable.
     TitleResponse:
       type: object
       additionalProperties: false
@@ -371,7 +374,8 @@ components:
           default: {}
           description: >-
             Built-in providers accept optional model (nonblank printable string,
-            at most 200 characters); defaults to IISHKO_MODEL or QWEN_LOCAL_MODEL.
+            at most 200 characters). Set `model` to use only that model. If omitted,
+            Iishko tries the next configured model when the current one is unavailable.
             Unknown parameters and unavailable model names return 422 invalid_annotator_params.
     ContentRequest: *page_source_request
     AnnotateResponse:

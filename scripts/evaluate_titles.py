@@ -11,6 +11,7 @@ import httpx
 
 from translation_service.core.config import Settings
 from translation_service.main import create_app
+from translation_service.providers.iishko import configured_models
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,7 +59,9 @@ async def main() -> None:
     args = parser.parse_args()
     settings = Settings()
     model = args.model or (
-        settings.iishko_model if args.annotator == "iishko" else settings.qwen_local_model
+        configured_models(settings.iishko_model)[0]
+        if args.annotator == "iishko"
+        else settings.qwen_local_model
     )
     cases = json.loads((ROOT / "tests/fixtures/title_evaluation.json").read_text(encoding="utf-8"))
     async with httpx.AsyncClient(

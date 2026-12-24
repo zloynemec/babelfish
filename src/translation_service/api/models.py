@@ -127,17 +127,23 @@ class PageSourceRequest(StrictModel):
         return self
 
 
+_MODEL_DESCRIPTION = (
+    "Set `model` to use only that model. If omitted, Iishko tries the next configured "
+    "model when the current one is unavailable."
+)
+
+
 class AnnotateRequest(PageSourceRequest):
     annotator: ProviderName | None = None
     annotator_params: dict[str, Any] = Field(
-        default_factory=dict, json_schema_extra={"default": {}}
+        default_factory=dict, json_schema_extra={"default": {}}, description=_MODEL_DESCRIPTION
     )
 
 
 class ContentRequest(PageSourceRequest):
     annotator: ProviderName | None = None
     annotator_params: dict[str, Any] = Field(
-        default_factory=dict, json_schema_extra={"default": {}}
+        default_factory=dict, json_schema_extra={"default": {}}, description=_MODEL_DESCRIPTION
     )
 
 
@@ -208,7 +214,7 @@ class TitleRequest(StrictModel):
     annotator_params: dict[str, Any] = Field(
         default_factory=dict,
         json_schema_extra={"default": {}},
-        description="Provider parameters. Optional model overrides the configured model.",
+        description=_MODEL_DESCRIPTION,
     )
 
     @model_validator(mode="after")

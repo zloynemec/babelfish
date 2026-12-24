@@ -17,7 +17,8 @@ router = APIRouter(prefix="/v1", tags=["translation"])
     description=(
         "Translate text from the source language to the target language. "
         "Argos and Marian process text locally. Sending `translator: iishko` sends the text "
-        "to Iishko using the service's configured model. Iishko accepts no translator parameters."
+        "to Iishko. The service tries configured models in order when one is unavailable. "
+        "Iishko accepts no translator parameters."
     ),
     operation_id="translateText",
 )

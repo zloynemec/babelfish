@@ -25,7 +25,7 @@ from translation_service.domain.annotation import (
     ProviderAnnotationResult,
 )
 from translation_service.providers.annotation_prompt import ANNOTATION_SYSTEM_PROMPT
-from translation_service.providers.iishko import IishkoProvider
+from translation_service.providers.iishko import IishkoProvider, configured_models
 from translation_service.providers.qwen_local import QwenLocalProvider
 from translation_service.services.content import SafePageFetcher, extract_html_text
 
@@ -176,7 +176,7 @@ def run_benchmark(sample_path: Path, output_path: Path) -> None:
     provider_options = {
         "api_key": api_key,
         "base_url": settings.iishko_base_url,
-        "model": settings.iishko_model,
+        "model": configured_models(settings.iishko_model)[0],
         "timeout_seconds": max(180, settings.annotation_provider_timeout_seconds),
     }
     iishko: IishkoProvider | CurlIishkoProvider = IishkoProvider(**provider_options)

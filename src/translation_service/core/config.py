@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     default_annotator: str = "iishko"
     iishko_api_key: SecretStr | None = None
     iishko_base_url: str = "https://api.reformboss.com/v1"
-    iishko_model: str = "qwen3.8-flash"
+    iishko_model: str = "glm-5.3-flash,qwen3-vl-plus,minimax-m3,kimi-k3,gpt-6.3-astra"
     qwen_local_base_url: str = "http://127.0.0.1:8081/v1"
     qwen_local_model: str = "qwen3.5-4b"
     annotation_max_input_chars: int = Field(default=2_000_000, ge=1)

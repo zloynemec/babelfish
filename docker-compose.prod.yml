@@ -25,7 +25,7 @@ services:
       DEFAULT_ANNOTATOR: ${DEFAULT_ANNOTATOR:-iishko}
       IISHKO_API_KEY: ${IISHKO_API_KEY:-}
       IISHKO_BASE_URL: ${IISHKO_BASE_URL:-https://api.reformboss.com/v1}
-      IISHKO_MODEL: ${IISHKO_MODEL:-qwen3.8-flash}
+      IISHKO_MODEL: ${IISHKO_MODEL:-glm-5.3-flash,qwen3-vl-plus,minimax-m3,kimi-k3,gpt-6.3-astra}
       QWEN_LOCAL_BASE_URL: ${QWEN_LOCAL_BASE_URL:-http://qwen-local:8080/v1}
       QWEN_LOCAL_MODEL: ${QWEN_LOCAL_MODEL:-qwen3.5-4b}
       ANNOTATION_MAX_INPUT_CHARS: ${ANNOTATION_MAX_INPUT_CHARS:-2000000}
