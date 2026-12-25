@@ -338,9 +338,17 @@ components:
         metadata:
           type: object
           additionalProperties: false
-          required: [duration_ms]
+          required: [duration_ms, model, fallback_used]
           properties:
             duration_ms: {type: integer, minimum: 0}
+            model: &result_model
+              anyOf:
+                - {type: string}
+                - {type: 'null'}
+              description: Model that produced the result. Null if no single model can be identified.
+            fallback_used: &fallback_used
+              type: boolean
+              description: True if a backup model produced the result or processed any content batch.
     AnnotateRequest: &page_source_request
       type: object
       additionalProperties: false
@@ -391,9 +399,11 @@ components:
         metadata:
           type: object
           additionalProperties: false
-          required: [duration_ms, truncated]
+          required: [duration_ms, model, fallback_used, truncated]
           properties:
             duration_ms: {type: integer, minimum: 0}
+            model: *result_model
+            fallback_used: *fallback_used
             truncated: {type: boolean}
     ContentResponse:
       type: object
@@ -409,9 +419,15 @@ components:
         metadata:
           type: object
           additionalProperties: false
-          required: [duration_ms, truncated]
+          required: [duration_ms, model, fallback_used, models, truncated]
           properties:
             duration_ms: {type: integer, minimum: 0}
+            model: *result_model
+            fallback_used: *fallback_used
+            models:
+              type: array
+              items: {type: string}
+              description: Distinct models in order of first use across batches.
             truncated: {type: boolean, const: false}
     AnnotatorDescriptor:
       type: object
@@ -485,12 +501,14 @@ components:
           type: string
         metadata:
           type: object
-          required: [duration_ms]
+          required: [duration_ms, model, fallback_used]
           additionalProperties: true
           properties:
             duration_ms:
               type: integer
               minimum: 0
+            model: *result_model
+            fallback_used: *fallback_used
     LanguagePair:
       type: object
       additionalProperties: false

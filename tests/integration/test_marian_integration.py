@@ -32,3 +32,5 @@ async def test_marian_translates_en_to_ru_over_http_when_model_is_installed() ->
     assert response.status_code == 200
     assert response.json()["translation"].strip()
     assert response.json()["translator"] == "marian"
+    assert response.json()["metadata"]["model"]
+    assert response.json()["metadata"]["fallback_used"] is False

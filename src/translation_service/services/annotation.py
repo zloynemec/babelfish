@@ -20,6 +20,7 @@ from translation_service.core.errors import (
 )
 from translation_service.core.workers import WorkerPool
 from translation_service.domain.annotation import ProviderAnnotationRequest
+from translation_service.domain.models import ModelUsage
 from translation_service.services.annotator_registry import AnnotatorRegistry
 from translation_service.services.content import SafePageFetcher, read_page_text
 from translation_service.services.generation_validation import has_invented_mixed_word
@@ -83,7 +84,7 @@ class AnnotationService:
         provider_name = self._registry.normalize_name(provider.name)
         started = perf_counter()
 
-        def invoke() -> tuple[str, bool]:
+        def invoke() -> tuple[str, bool, ModelUsage]:
             prepared, truncated = self._prepare(url=url, html=html, text=text)
             anyio.from_thread.check_cancelled()
             if not provider.health().ready:
@@ -122,19 +123,20 @@ class AnnotationService:
                 if output_language and output_language != source_language:
                     violation = "the answer changed the language of the source"
                     continue
-                return annotation, truncated
+                return annotation, truncated, result.usage
 
             raise AnnotationFailedError(details={"annotator": provider_name})
 
         try:
             with anyio.fail_after(self._settings.annotation_timeout_seconds):
-                annotation, truncated = await self._workers.run(invoke)
+                annotation, truncated, usage = await self._workers.run(invoke)
             return {
                 "annotation": annotation,
                 "annotator": provider_name,
                 "metadata": {
                     "duration_ms": max(0, int((perf_counter() - started) * 1000)),
                     "truncated": truncated,
+                    **usage.metadata(),
                 },
             }
         except TimeoutError:

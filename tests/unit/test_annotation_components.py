@@ -303,6 +303,8 @@ def test_qwen_local_uses_paraphrase_prompt_and_local_endpoint() -> None:
     assert provider.health().ready is True
     result = provider.annotate(ProviderAnnotationRequest(text="Source text", params={}))
     assert result.annotation == "Первое. Второе."
+    assert result.usage.model == "qwen3-4b"
+    assert result.usage.fallback_used is False
     assert captured[1].url.path == "/v1/chat/completions"
     body = json.loads(captured[1].content)
     assert body["model"] == "qwen3-4b"

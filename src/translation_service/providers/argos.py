@@ -57,6 +57,19 @@ def _load_installed_languages() -> Sequence[ArgosLanguage]:
     return cast(Sequence[ArgosLanguage], get_installed_languages())
 
 
+def _package_names(translation: object) -> list[str]:
+    # Argos wraps direct translations in a cache and chains them for indirect pairs.
+    engine = getattr(translation, "underlying", translation)
+    package = getattr(engine, "pkg", None)
+    if package is not None:
+        from argostranslate.package import argospm_package_name
+
+        return [argospm_package_name(package)]
+    if hasattr(engine, "t1") and hasattr(engine, "t2"):
+        return _package_names(engine.t1) + _package_names(engine.t2)
+    return []
+
+
 class ArgosProvider:
     """Adapter for locally installed Argos Translate models."""
 
@@ -101,7 +114,13 @@ class ArgosProvider:
         except Exception:
             raise TranslationFailedError(details={"translator": self.name}) from None
 
-        return ProviderTranslationResult(translation=translated_text, metadata={})
+        models = _package_names(translation)
+        metadata: dict[str, object] = {}
+        if len(models) == 1:
+            metadata["model"] = models[0]
+        elif models:
+            metadata["models"] = models
+        return ProviderTranslationResult(translation=translated_text, metadata=metadata)
 
     def capabilities(self) -> ProviderCapabilities:
         try:

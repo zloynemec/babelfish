@@ -4,6 +4,21 @@ from typing import Any
 
 
 @dataclass(frozen=True, slots=True)
+class ModelUsage:
+    model: str | None = None
+    fallback_used: bool = False
+
+    def metadata(self) -> dict[str, str | bool | None]:
+        return {"model": self.model, "fallback_used": self.fallback_used}
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderCompletion:
+    content: str
+    usage: ModelUsage
+
+
+@dataclass(frozen=True, slots=True)
 class ProviderTranslationRequest:
     text: str
     source_language: str

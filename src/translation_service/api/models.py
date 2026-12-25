@@ -36,10 +36,18 @@ class TranslateRequest(StrictModel):
     )
 
 
-class TranslationMetadata(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
+class OperationMetadata(StrictModel):
     duration_ms: int = Field(ge=0)
+    model: str | None = Field(
+        description="Model that produced the result. Null if no single model can be identified."
+    )
+    fallback_used: bool = Field(
+        description="True if a backup model produced the result or processed any content batch."
+    )
+
+
+class TranslationMetadata(OperationMetadata):
+    model_config = ConfigDict(extra="allow")
 
 
 class TranslateResponse(StrictModel):
@@ -147,8 +155,7 @@ class ContentRequest(PageSourceRequest):
     )
 
 
-class AnnotationMetadata(StrictModel):
-    duration_ms: int = Field(ge=0)
+class AnnotationMetadata(OperationMetadata):
     truncated: bool
 
 
@@ -160,8 +167,8 @@ class AnnotateResponse(StrictModel):
     metadata: AnnotationMetadata
 
 
-class ContentMetadata(StrictModel):
-    duration_ms: int = Field(ge=0)
+class ContentMetadata(OperationMetadata):
+    models: list[str] = Field(description="Distinct models in order of first use across batches.")
     truncated: Literal[False]
 
 
@@ -226,8 +233,8 @@ class TitleRequest(StrictModel):
         return self
 
 
-class TitleMetadata(StrictModel):
-    duration_ms: int = Field(ge=0)
+class TitleMetadata(OperationMetadata):
+    pass
 
 
 class TitleResponse(StrictModel):

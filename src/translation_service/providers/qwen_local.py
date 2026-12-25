@@ -20,10 +20,11 @@ from translation_service.domain.annotation import (
     ProviderAnnotationResult,
 )
 from translation_service.domain.content import ProviderContentRequest
+from translation_service.domain.models import ModelUsage, ProviderCompletion
 from translation_service.domain.title import ProviderTitleRequest, ProviderTitleResult
 from translation_service.providers.annotation_prompt import annotation_language_instruction
 from translation_service.providers.content_prompt import CONTENT_SYSTEM_PROMPT
-from translation_service.providers.model_params import resolve_model
+from translation_service.providers.model_params import resolve_model, response_model
 from translation_service.providers.title_prompt import title_prompt
 
 
@@ -68,9 +69,9 @@ class QwenLocalProvider:
         prompt += annotation_language_instruction(request)
         if request.format_violation:
             prompt += f" Previous output failed validation: {request.format_violation}. Correct it."
-        content = self._complete(request, prompt)
+        completion = self._complete(request, prompt)
         try:
-            result = json.loads(content)
+            result = json.loads(completion.content)
             if not isinstance(result, dict) or set(result) != {
                 "source_language",
                 "main_statement",
@@ -91,12 +92,13 @@ class QwenLocalProvider:
             )
         except (ValueError, TypeError, KeyError):
             raise AnnotationFailedError(details={"annotator": self.name}) from None
-        return ProviderAnnotationResult(annotation=annotation)
+        return ProviderAnnotationResult(annotation=annotation, usage=completion.usage)
 
     def title(self, request: ProviderTitleRequest) -> ProviderTitleResult:
-        return ProviderTitleResult(title=self._complete(request, title_prompt(request), title=True))
+        completion = self._complete(request, title_prompt(request), title=True)
+        return ProviderTitleResult(title=completion.content, usage=completion.usage)
 
-    def extract_content(self, request: ProviderContentRequest) -> str:
+    def extract_content(self, request: ProviderContentRequest) -> ProviderCompletion:
         return self._complete(request, CONTENT_SYSTEM_PROMPT, max_tokens=8_192)
 
     def _complete(
@@ -106,7 +108,7 @@ class QwenLocalProvider:
         *,
         title: bool = False,
         max_tokens: int = 240,
-    ) -> str:
+    ) -> ProviderCompletion:
         model = resolve_model(request.params, self._model)
         content_request = isinstance(request, ProviderContentRequest)
         failure_type = ContentExtractionFailedError if content_request else AnnotationFailedError
@@ -170,7 +172,8 @@ class QwenLocalProvider:
                 raise InvalidAnnotatorParamsError(details={"parameter": "model"})
             if response.status_code != 200:
                 raise failure_type(details={"annotator": self.name})
-            choice = response.json()["choices"][0]
+            body = response.json()
+            choice = body["choices"][0]
             if choice.get("finish_reason") == "length":
                 if title:
                     raise InvalidTitleError()
@@ -185,7 +188,7 @@ class QwenLocalProvider:
             content = choice["message"]["content"]
             if not isinstance(content, str):
                 raise ValueError("empty content")
-            return content
+            return ProviderCompletion(content, ModelUsage(response_model(body.get("model"), model)))
         except httpx.TimeoutException:
             raise timeout_type(details={"annotator": self.name}) from None
         except httpx.RequestError:

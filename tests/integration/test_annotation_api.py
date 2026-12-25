@@ -345,6 +345,8 @@ async def test_iishko_retries_incomplete_or_wrong_language_annotations(
     assert retry_instruction in retry
     if repaired:
         assert response.json()["annotation"] == good
+        assert response.json()["metadata"]["model"] == "test-model"
+        assert response.json()["metadata"]["fallback_used"] is False
     else:
         assert response.json()["error"]["code"] == "annotation_failed"
 

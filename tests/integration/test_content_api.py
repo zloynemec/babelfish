@@ -117,6 +117,9 @@ async def test_content_returns_selected_original_blocks(
     assert result["annotator"] == provider
     assert result["metadata"]["duration_ms"] >= 0
     assert result["metadata"]["truncated"] is False
+    assert result["metadata"]["model"] == "override"
+    assert result["metadata"]["models"] == ["override"]
+    assert result["metadata"]["fallback_used"] is False
     [completion] = requests
     assert completion["model"] == "override"
     messages = completion["messages"]

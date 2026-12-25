@@ -29,7 +29,11 @@ async def test_minimal_request_uses_defaults_and_returns_metadata(
         "source_language": "en",
         "target_language": "ru",
         "translator": "fake",
-        "metadata": {"duration_ms": response.json()["metadata"]["duration_ms"]},
+        "metadata": {
+            "duration_ms": response.json()["metadata"]["duration_ms"],
+            "model": None,
+            "fallback_used": False,
+        },
     }
     assert response.json()["metadata"]["duration_ms"] >= 0
     assert response.headers["X-Request-ID"]
@@ -317,6 +321,8 @@ async def test_iishko_translation(
     else:
         assert response.status_code == 200
         assert response.json()["translation"] == content
+        assert response.json()["metadata"]["model"] == "configured-model"
+        assert response.json()["metadata"]["fallback_used"] is False
         assert response.json()["translator"] == "iishko"
 
 

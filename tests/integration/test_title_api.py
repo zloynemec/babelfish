@@ -69,7 +69,9 @@ async def test_success_exact_contract_and_full_unicode_input() -> None:
     result = response.json()
     assert set(result) == {"title", "metadata"}
     assert result["title"] == "я" * 120
-    assert set(result["metadata"]) == {"duration_ms"}
+    assert set(result["metadata"]) == {"duration_ms", "model", "fallback_used"}
+    assert result["metadata"]["model"] is None
+    assert result["metadata"]["fallback_used"] is False
     assert result["metadata"]["duration_ms"] >= 0
     assert provider.requests[0].text == text
     assert provider.requests[0].params == {"model": "selected-model"}

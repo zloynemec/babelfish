@@ -16,6 +16,7 @@ from translation_service.core.errors import (
     TitleFailedError,
 )
 from translation_service.core.workers import WorkerPool
+from translation_service.domain.models import ModelUsage
 from translation_service.domain.title import (
     INSUFFICIENT_CONTENT,
     ProviderTitleRequest,
@@ -48,7 +49,7 @@ class TitleService:
             raise AnnotatorUnavailableError()
         started = perf_counter()
 
-        def invoke() -> str:
+        def invoke() -> tuple[str, ModelUsage]:
             if not provider.health().ready:
                 raise AnnotatorUnavailableError()
             violation = None
@@ -66,18 +67,22 @@ class TitleService:
                     anyio.from_thread.check_cancelled()
                     title, violation = validate_title(result.title, source_text=text)
                 except InvalidTitleError:
-                    title, violation = "", "provider response must contain a plain text title"
+                    violation = "provider response must contain a plain text title"
+                    continue
                 if violation is None:
-                    return title
+                    return title, result.usage
             raise InvalidTitleError()
 
         try:
             with anyio.fail_after(self._settings.annotation_timeout_seconds):
-                title = await self._workers.run(invoke)
+                title, usage = await self._workers.run(invoke)
             operation["title_length"] = len(title)
             return {
                 "title": title,
-                "metadata": {"duration_ms": max(0, int((perf_counter() - started) * 1000))},
+                "metadata": {
+                    "duration_ms": max(0, int((perf_counter() - started) * 1000)),
+                    **usage.metadata(),
+                },
             }
         except TimeoutError:
             raise AnnotationTimeoutError() from None

@@ -109,7 +109,7 @@ def test_title_schema_matches_documented_limits_and_response_fields() -> None:
         assert generated[name]["additionalProperties"] is False
     assert generated["TitleRequest"]["properties"]["text"]["maxLength"] == 30_000
     assert generated["TitleResponse"]["properties"]["title"]["maxLength"] == 120
-    assert generated["TitleMetadata"]["required"] == ["duration_ms"]
+    assert set(generated["TitleMetadata"]["required"]) == {"duration_ms", "model", "fallback_used"}
     assert generated["TitleMetadata"]["additionalProperties"] is False
 
 
@@ -147,5 +147,18 @@ def test_request_validation_constraints_match_documented_contract() -> None:
             constraints = schema[name]["properties"][field]
             assert {key: constraints.get(key) for key in expected} == expected
 
-    annotate_metadata = documented["AnnotateResponse"]["properties"]["metadata"]
-    assert set(generated["AnnotationMetadata"]["required"]) == set(annotate_metadata["required"])
+    for response, metadata in (
+        ("AnnotateResponse", "AnnotationMetadata"),
+        ("ContentResponse", "ContentMetadata"),
+        ("TitleResponse", "TitleMetadata"),
+        ("TranslateResponse", "TranslationMetadata"),
+    ):
+        spec = documented[response]["properties"]["metadata"]
+        actual = generated[metadata]
+        assert set(actual["required"]) == set(spec["required"])
+        assert {"model", "fallback_used"} <= set(actual["required"])
+        assert actual["properties"]["model"]["anyOf"] == spec["properties"]["model"]["anyOf"]
+        assert actual["properties"]["fallback_used"]["type"] == "boolean"
+        if response == "ContentResponse":
+            assert "models" in actual["required"]
+            assert actual["properties"]["models"]["items"] == {"type": "string"}

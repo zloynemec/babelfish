@@ -1,6 +1,8 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
+
+from translation_service.domain.models import ModelUsage
 
 
 @dataclass(frozen=True)
@@ -14,6 +16,7 @@ class ProviderAnnotationRequest:
 @dataclass(frozen=True)
 class ProviderAnnotationResult:
     annotation: str
+    usage: ModelUsage = field(default_factory=ModelUsage)
 
 
 @dataclass(frozen=True)

@@ -27,6 +27,27 @@ Base URL примера: `http://localhost:8000`.
 ровно одну модель без переключения. Для `translate` список применяется
 только при явном `translator: "iishko"`.
 
+## Модель в ответе
+
+Успешные ответы `translate`, `annotate`, `title` и `content` включают два поля
+в `metadata`.
+
+- `model` — идентификатор модели, выдавшей принятый результат. Для Iishko и
+  Qwen сервис берёт публичное имя из ответа сервера моделей. При отсутствии
+  такого имени используется имя из успешного запроса. Для Marian возвращается
+  идентификатор из манифеста, для Argos — имя пакета. Если единственной модели
+  нет или её нельзя определить, значение равно `null`.
+- `fallback_used` — `true`, если принятый результат получен после автоматического
+  переключения на резервную модель. Явный выбор модели, уточнение имени
+  модельным сервером и повтор по причине неверного формата сами по себе
+  оставляют значение `false`.
+
+`content` дополнительно возвращает `metadata.models` — список уникальных моделей
+в порядке первого использования. При участии нескольких моделей `model` равно
+`null`. Достаточно переключения хотя бы для одной части, чтобы `fallback_used`
+стало `true`. При переводе Argos через промежуточный язык поле `models`
+перечисляет пакеты в порядке их применения.
+
 ## POST `/v1/annotate`
 
 Создаёт аннотацию в 2–3 предложениях на преобладающем языке исходного материала. Внешний ИИ-провайдер
@@ -77,7 +98,12 @@ llama.cpp. Адрес и имя модели задаются на сервер�
 {
   "annotation": "The article describes a study. Its authors present the main findings.",
   "annotator": "iishko",
-  "metadata": {"duration_ms": 850, "truncated": false}
+  "metadata": {
+    "duration_ms": 850,
+    "truncated": false,
+    "model": "qwen3-vl-plus",
+    "fallback_used": true
+  }
 }
 ```
 
@@ -130,7 +156,13 @@ llama.cpp. Адрес и имя модели задаются на сервер�
 {
   "content": "Расписание библиотеки\nБиблиотека открыта по будням с 9:00 до 18:00.",
   "annotator": "iishko",
-  "metadata": {"duration_ms": 850, "truncated": false}
+  "metadata": {
+    "duration_ms": 850,
+    "truncated": false,
+    "model": "glm-5.3-flash",
+    "models": ["glm-5.3-flash"],
+    "fallback_used": false
+  }
 }
 ```
 
@@ -162,7 +194,7 @@ llama.cpp. Адрес и имя модели задаются на сервер�
 `qwen_local` выполняет генерацию через настроенный локальный llama.cpp сервер.
 
 ```json
-{"title":"Moon phases","metadata":{"duration_ms":842}}
+{"title":"Moon phases","metadata":{"duration_ms":842,"model":"glm-5.3-flash","fallback_used":false}}
 ```
 
 Слова с латинскими и кириллическими буквами вместе допускаются только если
@@ -280,7 +312,9 @@ worker, проверку готовности и обе попытки. Сете
   "target_language": "ru",
   "translator": "argos",
   "metadata": {
-    "duration_ms": 42
+    "duration_ms": 42,
+    "model": "translate-en_ru",
+    "fallback_used": false
   }
 }
 ```

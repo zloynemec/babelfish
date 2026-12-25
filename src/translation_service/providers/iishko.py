@@ -25,7 +25,9 @@ from translation_service.domain.annotation import (
 )
 from translation_service.domain.content import ProviderContentRequest
 from translation_service.domain.models import (
+    ModelUsage,
     ProviderCapabilities,
+    ProviderCompletion,
     ProviderHealth,
     ProviderTranslationRequest,
     ProviderTranslationResult,
@@ -36,7 +38,7 @@ from translation_service.providers.annotation_prompt import (
     annotation_language_instruction,
 )
 from translation_service.providers.content_prompt import CONTENT_SYSTEM_PROMPT
-from translation_service.providers.model_params import resolve_model
+from translation_service.providers.model_params import resolve_model, response_model
 from translation_service.providers.title_prompt import title_prompt
 
 _MODEL_ERRORS = {
@@ -110,15 +112,18 @@ class IishkoProvider:
                 f" Previous answer was invalid: {request.format_violation}. "
                 "Write exactly two brief, complete sentences."
             )
-        content = self._complete(request, prompt, max_tokens=384)
-        if not content.strip():
+        completion = self._complete(request, prompt, max_tokens=384)
+        if not completion.content.strip():
             raise AnnotationFailedError(details={"annotator": self.name})
-        return ProviderAnnotationResult(annotation=content.strip())
+        return ProviderAnnotationResult(
+            annotation=completion.content.strip(), usage=completion.usage
+        )
 
     def title(self, request: ProviderTitleRequest) -> ProviderTitleResult:
-        return ProviderTitleResult(title=self._complete(request, title_prompt(request), title=True))
+        completion = self._complete(request, title_prompt(request), title=True)
+        return ProviderTitleResult(title=completion.content, usage=completion.usage)
 
-    def extract_content(self, request: ProviderContentRequest) -> str:
+    def extract_content(self, request: ProviderContentRequest) -> ProviderCompletion:
         return self._complete(request, CONTENT_SYSTEM_PROMPT, max_tokens=8_192)
 
     def _post_completion(
@@ -128,7 +133,7 @@ class IishkoProvider:
         timeout_seconds: float,
         *,
         explicit_model: bool,
-    ) -> httpx.Response:
+    ) -> tuple[httpx.Response, str]:
         deadline = monotonic() + timeout_seconds
         with httpx.Client(transport=self._transport) as client:
             for index, model in enumerate(models):
@@ -154,7 +159,7 @@ class IishkoProvider:
 
                 status = response.status_code
                 if status == 200:
-                    return response
+                    return response, model
                 code = _error_code(response)
                 if status in (401, 402) or code in ("arrearage", "insufficient_quota"):
                     break
@@ -168,7 +173,7 @@ class IishkoProvider:
                     continue
                 if status == 403:
                     break
-                return response
+                return response, model
         raise AnnotatorUnavailableError(details={"annotator": self.name})
 
     def _complete(
@@ -184,7 +189,7 @@ class IishkoProvider:
         title: bool = False,
         max_tokens: int = 240,
         timeout_seconds: float | None = None,
-    ) -> str:
+    ) -> ProviderCompletion:
         explicit_model = "model" in request.params
         model = resolve_model(request.params, self._models[0])
         models = (model,) if explicit_model else self._models
@@ -207,7 +212,7 @@ class IishkoProvider:
             **({"temperature": 0} if title else {}),
         }
         try:
-            response = self._post_completion(
+            response, selected = self._post_completion(
                 models,
                 payload,
                 timeout_seconds if timeout_seconds is not None else self._timeout_seconds,
@@ -231,7 +236,12 @@ class IishkoProvider:
             content = choice["message"]["content"]
             if not isinstance(content, str):
                 raise ValueError("empty content")
-            return content
+            return ProviderCompletion(
+                content,
+                ModelUsage(
+                    response_model(body.get("model"), selected), fallback_used=selected != models[0]
+                ),
+            )
         except httpx.TimeoutException:
             raise timeout_type(details={"annotator": self.name}) from None
         except httpx.RequestError:
@@ -271,9 +281,10 @@ class IishkoTranslatorProvider:
         )
         try:
             # shortcut: Use a fixed output budget until longer translations require model limits.
-            translation = self._client._complete(
+            completion = self._client._complete(
                 request, prompt, max_tokens=8_192, timeout_seconds=self._timeout_seconds
-            ).strip()
+            )
+            translation = completion.content.strip()
         except AnnotatorUnavailableError:
             raise TranslatorUnavailableError(details=details) from None
         except AnnotationTimeoutError:
@@ -282,4 +293,6 @@ class IishkoTranslatorProvider:
             raise TranslationFailedError(details=details) from None
         if not translation:
             raise TranslationFailedError(details=details)
-        return ProviderTranslationResult(translation=translation, metadata={})
+        return ProviderTranslationResult(
+            translation=translation, metadata=completion.usage.metadata()
+        )

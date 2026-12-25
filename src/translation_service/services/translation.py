@@ -113,6 +113,8 @@ class TranslationService:
             raise TranslationFailedError(details={"translator": normalized_provider_name}) from None
 
         metadata = dict(provider_result.metadata)
+        metadata.setdefault("model", None)
+        metadata.setdefault("fallback_used", False)
         metadata["duration_ms"] = duration_ms
         return TranslationResult(
             translation=provider_result.translation,

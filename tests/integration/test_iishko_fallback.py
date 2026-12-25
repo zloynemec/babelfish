@@ -71,6 +71,8 @@ async def test_iishko_uses_configured_order(
         response = await client.post(f"/v1/{path}", json={"text": SOURCE, **options})
     assert response.status_code == 200
     assert response.json()[field] == expected
+    assert response.json()["metadata"]["model"] == "fourth"
+    assert response.json()["metadata"]["fallback_used"] is True
     assert [model for model, _ in calls] == ["first", "second", "third", "fourth"]
     assert all(body == calls[0][1] for _, body in calls)
 
@@ -195,3 +197,93 @@ async def test_cancelled_operation_does_not_send_another_request(
     with anyio.fail_after(2):
         await app.state.workers.run(lambda: None)
     assert calls == ["a"]
+
+
+@pytest.mark.anyio
+async def test_content_reports_models_across_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content)["model"])
+        if len(calls) == 2:
+            return httpx.Response(503)
+        return completion('{"discard":[]}')
+
+    monkeypatch.setattr(httpx.Client, "send", lambda self, request, **kwargs: upstream(request))
+    app = create_app(settings=Settings(iishko_api_key="key", iishko_model="first,backup"))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/content", json={"text": "a" * 17000, "annotator": "iishko"}
+        )
+    assert response.status_code == 200
+    assert calls == ["first", "first", "backup", "first"]
+    metadata = response.json()["metadata"]
+    assert metadata["model"] is None
+    assert metadata["models"] == ["first", "backup"]
+    assert metadata["fallback_used"] is True
+
+
+@pytest.mark.anyio
+async def test_title_reports_final_model_after_format_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content)["model"])
+        if len(calls) == 1:
+            return completion("Bad\nformat")
+        if len(calls) == 2:
+            return httpx.Response(429)
+        return httpx.Response(
+            200,
+            json={
+                "model": "backup-2026",
+                "choices": [{"message": {"content": "Library hours"}}],
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "send", lambda self, request, **kwargs: upstream(request))
+    app = create_app(settings=Settings(iishko_api_key="key", iishko_model="first,backup"))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post("/v1/title", json={"text": SOURCE, "annotator": "iishko"})
+    assert calls == ["first", "first", "backup"]
+    assert response.status_code == 200
+    metadata = response.json()["metadata"]
+    assert metadata["model"] == "backup-2026"
+    assert metadata["fallback_used"] is True
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("reported", "expected"),
+    [("first-2026", "first-2026"), ("  ", "first"), ("/private/models/name", "first")],
+)
+async def test_model_alias_is_not_a_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+    reported: str,
+    expected: str,
+) -> None:
+    def upstream(self: httpx.Client, request: httpx.Request, **kwargs: object) -> httpx.Response:
+        assert json.loads(request.content)["model"] == "first"
+        return httpx.Response(
+            200,
+            json={
+                "model": reported,
+                "choices": [{"message": {"content": "Library hours"}}],
+            },
+        )
+
+    monkeypatch.setattr(httpx.Client, "send", upstream)
+    app = create_app(settings=Settings(iishko_api_key="key", iishko_model="first,backup"))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post("/v1/title", json={"text": SOURCE, "annotator": "iishko"})
+    assert response.status_code == 200
+    assert response.json()["metadata"]["model"] == expected
+    assert response.json()["metadata"]["fallback_used"] is False

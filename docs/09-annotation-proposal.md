@@ -64,7 +64,7 @@
 {
   "annotation": "Статья описывает результаты исследования и основные выводы авторов. Также в ней обсуждаются ограничения метода и возможные применения.",
   "annotator": "iishko",
-  "metadata": {"duration_ms": 850}
+  "metadata": {"duration_ms": 850, "truncated": false, "model": "glm-5.3-flash", "fallback_used": false}
 }
 ```
 

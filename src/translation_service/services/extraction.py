@@ -55,7 +55,7 @@ class ContentService:
             raise AnnotatorUnavailableError(details={"annotator": provider_name})
         started = perf_counter()
 
-        def invoke() -> str:
+        def invoke() -> tuple[str, list[str], bool]:
             if text is not None:
                 if len(text) > self._settings.content_max_input_chars:
                     raise ContentTooLargeError()
@@ -74,12 +74,18 @@ class ContentService:
                 raise AnnotatorUnavailableError(details={"annotator": provider_name})
 
             keep: set[int] = set()
+            models: list[str] = []
+            fallback_used = False
             for batch in _content_batches(blocks):
                 anyio.from_thread.check_cancelled()
                 numbered = "\n".join(f"{index}: {part}" for index, (_, part) in enumerate(batch, 1))
-                selection = json.loads(
-                    provider.extract_content(ProviderContentRequest(numbered, annotator_params))
+                result = provider.extract_content(
+                    ProviderContentRequest(numbered, annotator_params)
                 )
+                if result.usage.model and result.usage.model not in models:
+                    models.append(result.usage.model)
+                fallback_used |= result.usage.fallback_used
+                selection = json.loads(result.content)
                 if not isinstance(selection, dict) or set(selection) != {"discard"}:
                     raise ValueError("invalid content selection")
                 discard = selection["discard"]
@@ -96,11 +102,11 @@ class ContentService:
                 )
             if not keep:
                 raise ContentNotExtractableError()
-            return "\n".join(blocks[index] for index in sorted(keep))
+            return "\n".join(blocks[index] for index in sorted(keep)), models, fallback_used
 
         try:
             with anyio.fail_after(self._settings.content_timeout_seconds):
-                content = await self._workers.run(invoke)
+                content, models, fallback_used = await self._workers.run(invoke)
         except TimeoutError:
             raise ContentExtractionTimeoutError(details={"annotator": provider_name}) from None
         except ApplicationError:
@@ -113,6 +119,9 @@ class ContentService:
             "metadata": {
                 "duration_ms": max(0, int((perf_counter() - started) * 1000)),
                 "truncated": False,
+                "models": models,
+                "model": models[0] if len(models) == 1 else None,
+                "fallback_used": fallback_used,
             },
         }
 

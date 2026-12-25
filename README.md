@@ -46,6 +46,12 @@ IISHKO_MODEL=glm-5.3-flash,qwen3-vl-plus,minimax-m3,kimi-k3,gpt-6.3-astra
 Явный `annotator_params.model` закрепляет одну модель на весь запрос.
 `/health` проверяет доступ к API по ключу без генерации.
 
+Во всех четырёх методах `metadata.model` показывает модель, которая выдала
+результат. При автоматическом переходе к резервной модели
+`metadata.fallback_used` равно `true`. Для `content` поле `metadata.models`
+перечисляет все модели, обработавшие части страницы. Если их несколько,
+`metadata.model` равно `null`.
+
 ### Генерация заголовка
 
 `POST /v1/title` принимает готовый текст и формирует один заголовок на преобладающем языке исходного текста:
@@ -157,7 +163,9 @@ Content-Type: application/json
   "target_language": "ru",
   "translator": "argos",
   "metadata": {
-    "duration_ms": 42
+    "duration_ms": 42,
+    "model": "translate-en_ru",
+    "fallback_used": false
   }
 }
 ```
